@@ -1,0 +1,79 @@
+--[[
+    Custom Skybox
+    loadstring(game:HttpGet("YOUR_RAW_GITHUB_LINK"))()
+    Needs an executor with: writefile, isfile, getcustomasset
+]]
+
+print("[Skybox] starting...")
+
+-- Put the raw links to your 6 images here
+local BASE = "https://raw.githubusercontent.com/hectorshabaana-stack/Chaintexture-zensky/main/"
+local FACES = {
+    SkyboxUp = BASE .. "Sky_Up%20(1).png",
+    SkyboxDn = BASE .. "Sky_Dn%20(2).png",
+    SkyboxLf = BASE .. "Sky_Lf%20(1).png",
+    SkyboxRt = BASE .. "sky_rt.png",
+    SkyboxFt = BASE .. "Sky_Ft%20(1).png",
+    SkyboxBk = BASE .. "Sky_Bk%20(1).png",
+}
+
+local HIDE_SUN_MOON = true
+
+------------------------------------------------------------------------
+local Lighting = game:GetService("Lighting")
+local FOLDER = "ZenBlueSky"
+local getasset = getcustomasset or getsynasset
+assert(getasset and writefile and isfile, "Your executor needs getcustomasset + writefile + isfile")
+if makefolder and isfolder and not isfolder(FOLDER) then makefolder(FOLDER) end
+
+local ASSETS = {}
+for prop, url in pairs(FACES) do
+    local path = FOLDER .. "/" .. prop .. ".png"
+    local ok, data = pcall(game.HttpGet, game, url)
+    if ok and data and #data > 100 and not data:find("404: Not Found") then
+        writefile(path, data)
+    elseif not isfile(path) then
+        warn("[Skybox] couldn't download " .. url)
+    end
+    if isfile(path) then
+        local s, a = pcall(getasset, path)
+        if s then ASSETS[prop] = a end
+    end
+end
+
+local busy = {}
+local function apply(sky)
+    if busy[sky] then return end
+    busy[sky] = true
+    for prop, asset in pairs(ASSETS) do
+        if sky[prop] ~= asset then pcall(function() sky[prop] = asset end) end
+    end
+    if HIDE_SUN_MOON then
+        pcall(function() sky.SunAngularSize = 0; sky.MoonAngularSize = 0 end)
+    end
+    pcall(function() sky.CelestialBodiesShown = not HIDE_SUN_MOON end)
+    busy[sky] = nil
+end
+
+local function hook(sky)
+    apply(sky)
+    for prop in pairs(ASSETS) do
+        sky:GetPropertyChangedSignal(prop):Connect(function() apply(sky) end)
+    end
+end
+
+local found = false
+for _, obj in ipairs(Lighting:GetDescendants()) do
+    if obj:IsA("Sky") then hook(obj); found = true end
+end
+if not found then
+    local sky = Instance.new("Sky")
+    sky.Parent = Lighting
+    hook(sky)
+end
+Lighting.DescendantAdded:Connect(function(obj)
+    if obj:IsA("Sky") then task.defer(hook, obj) end
+end)
+
+local n = 0 for _ in pairs(ASSETS) do n += 1 end
+print(("[Skybox] loaded %d/6 faces"):format(n))
